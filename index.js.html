@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>야구 게임 밸런스 & 플레이 트래커</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root{
+            --void:#0A0E17; --panel:#121826; --panel-alt:#1A2233; --line:#26314A; --line-soft:#1D2739;
+            --ink:#E9EDF6; --ink-dim:#8B96AC; --ink-faint:#5C6883;
+            --gold:#F3B33A; --gold-dim:#F3B33A26; --teal:#33D6C0; --teal-dim:#33D6C026;
+            --indigo:#6C8CFF; --indigo-dim:#6C8CFF22; --crimson:#F0654F; --crimson-dim:#F0654F22;
+            --grass:#5FD35A;
+        }
+        html,body{ background:var(--void); }
+        body{ font-family:'Inter',sans-serif; }
+        .f-display{ font-family:'Oswald',sans-serif; letter-spacing:.02em; }
+        .f-mono{ font-family:'JetBrains Mono',monospace; }
+
+        .stitch{
+            height:2px; width:100%;
+            background-image: repeating-linear-gradient(90deg, var(--crimson) 0 7px, transparent 7px 14px);
+            opacity:.55;
+        }
+
+        .glow-line{
+            background: linear-gradient(90deg, transparent, var(--gold) 20%, var(--teal) 50%, var(--indigo) 80%, transparent);
+            height:2px; opacity:.7;
+        }
+
+        .card{ background:var(--panel); border:1px solid var(--line); border-radius:16px; }
+        .card-alt{ background:var(--panel-alt); border:1px solid var(--line-soft); border-radius:12px; }
+        .card-top-gold{ border-top:3px solid var(--gold); }
+        .card-top-teal{ border-top:3px solid var(--teal); }
+
+        .tab-btn{
+            font-family:'Oswald',sans-serif; letter-spacing:.03em;
+            padding:.85rem 1.5rem; font-size:1.02rem; cursor:pointer;
+            color:var(--ink-faint); border-bottom:3px solid transparent; transition:all .15s ease;
+        }
+        .tab-btn:hover{ color:var(--ink-dim); }
+        .active-tab{ color:var(--gold) !important; border-bottom:3px solid var(--gold) !important; }
+
+        .btn{ font-family:'Inter',sans-serif; font-weight:600; font-size:.82rem; border-radius:9px; padding:.5rem 1rem; transition:all .15s ease; letter-spacing:.01em; }
+        .btn-indigo{ background:var(--indigo); color:#0A0E17; }
+        .btn-indigo:hover{ filter:brightness(1.12); }
+        .btn-grass{ background:var(--grass); color:#0A0E17; }
+        .btn-grass:hover{ filter:brightness(1.1); }
+        .btn-gold{ background:var(--gold); color:#0A0E17; }
+        .btn-gold:hover{ filter:brightness(1.1); }
+        .btn-ghost{ background:var(--panel-alt); color:var(--ink-dim); border:1px solid var(--line); }
+        .btn-ghost:hover{ background:var(--line-soft); color:var(--ink); }
+
+        select, input[type=text], input[type=number], input[type=file], input[type=datetime-local], input[type=password], textarea{
+            background:var(--panel-alt); border:1px solid var(--line); color:var(--ink);
+            font-family:'Inter',sans-serif;
+        }
+        select:focus, input:focus, textarea:focus{ outline:none; border-color:var(--indigo); }
+
+        .badge{ font-size:.68rem; font-weight:700; padding:.15rem .55rem; border-radius:999px; letter-spacing:.02em; }
+        .badge-gold{ background:var(--gold-dim); color:var(--gold); }
+        .badge-teal{ background:var(--teal-dim); color:var(--teal); }
+        .badge-crimson{ background:var(--crimson-dim); color:var(--crimson); }
+        .badge-indigo{ background:var(--indigo-dim); color:var(--indigo); }
+
+        .rank-chip{ width:26px; height:26px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:.78rem; }
+        .rank-1{ background:#F3B33A26; color:#F3B33A; }
+        .rank-2{ background:#C7CEDD22; color:#C7CEDD; }
+        .rank-3{ background:#CD7F3222; color:#CD7F32; }
+        .rank-n{ background:var(--panel-alt); color:var(--ink-faint); }
+
+        table.stat-table thead tr{ border-bottom:1px solid var(--line); }
+        table.stat-table thead th{ color:var(--ink-faint); font-weight:600; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; padding-bottom:.6rem; }
+        table.stat-table tbody tr{ border-bottom:1px solid var(--line-soft); }
+        table.stat-table tbody tr:hover{ background:rgba(255,255,255,0.02); }
+        table.stat-table td{ padding:.6rem .3rem; font-family:'JetBrains Mono',monospace; font-size:.82rem; }
+        table.stat-table td:nth-child(2), table.stat-table td:nth-child(3){ font-family:'Inter',sans-serif; }
+
+        .diamond-bg{
+            background-image: radial-gradient(var(--line-soft) 1px, transparent 1px);
+            background-size: 18px 18px;
+        }
+
+        ::-webkit-scrollbar{ width:8px; height:8px; }
+        ::-webkit-scrollbar-track{ background:var(--void); }
+        ::-webkit-scrollbar-thumb{ background:var(--line); border-radius:8px; }
+
+        input[type=range]{ accent-color:var(--gold); }
+
+        .char-row{ transition:background .12s ease; }
+        .char-row.selected{ background:linear-gradient(90deg, var(--gold-dim), transparent); border-left:3px solid var(--gold); }
+        .char-row:hover:not(.selected){ background:rgba(255,255,255,0.03); }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col">
+
+    <div id="loginScreen" class="fixed inset-0 bg-[var(--void)] z-[100] flex flex-col items-center justify-center hidden">
+        <div class="card p-8 w-full max-w-sm shadow-2xl border-[var(--line-soft)] text-center relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-[var(--indigo)] to-transparent opacity-70"></div>
+            
+            <h1 class="f-display text-2xl font-bold text-[var(--indigo)] mb-1">RESTRICTED AREA</h1>
+            <p class="text-[var(--ink-dim)] text-xs mb-8 f-mono">개인용 데이터 트래커입니다.<br>접근 권한 코드를 입력하세요.</p>
+            
+            <form onsubmit="checkPassword(event)" class="space-y-4">
+                <input type="password" id="secretInput" placeholder="PASSWORD" class="w-full rounded-lg p-3 text-center f-mono tracking-widest text-lg bg-[#0A0E17]" required autocomplete="off">
+                <button type="submit" class="btn btn-indigo w-full py-3 text-sm tracking-widest">UNLOCK</button>
+            </form>
+            <p id="loginError" class="text-[var(--crimson)] text-xs mt-3 hidden f-mono">코드가 일치하지 않습니다.</p>
+        </div>
+    </div>
+
+    <div id="appContainer" class="hidden flex-1 flex flex-col">
+        <header class="bg-[var(--panel)] p-4 sticky top-0 z-40 shadow-xl">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+                <h1 class="f-display text-2xl font-bold text-[var(--gold)] tracking-wide flex items-center gap-2">
+                    ⚾ <span>BB BALANCE <span class="text-[var(--ink-dim)] font-normal">&</span> PLAY TRACKER</span>
+                </h1>
+                <div class="flex items-center gap-2 flex-wrap justify-center">
+                    <select id="versionSelect" onchange="changeVersion(this.value)" class="rounded-lg px-3 py-1.5 text-sm">
+                        <option value="">-- 버전 선택 --</option>
+                    </select>
+                    <button onclick="openVersionModal()" class="btn btn-indigo">+ 새 버전 추가</button>
+                    <button onclick="exportData()" class="btn btn-grass">데이터 백업 (다운로드)</button>
+                    <label class="btn btn-gold cursor-pointer">
+                        백업 복구 (업로드)
+                        <input type="file" id="importFile" onchange="importData(event)" class="hidden" accept=".json">
+                    </label>
+                </div>
+            </div>
+            <div class="glow-line mt-4 max-w-7xl mx-auto"></div>
+        </header>
+
+        <main class="max-w-7xl mx-auto p-4 flex-1 w-full">
+            <div id="noDataView" class="text-center py-20 card border-dashed my-10">
+                <p class="text-xl text-[var(--ink-dim)] mb-2 f-display">등록된 데이터 버전이 없습니다</p>
+                <p class="text-sm text-[var(--ink-faint)] mb-6">제공해주신 Main.csv와 Calculate.csv 파일을 업로드하여 버전을 만들어주세요.</p>
+                <button onclick="openVersionModal()" class="btn btn-indigo px-6 py-3 text-sm">첫 번째 밸런스 버전 등록하기</button>
+            </div>
+
+            <div id="mainDashboardView" class="hidden">
+                <div class="flex border-b border-[var(--line)] mb-6">
+                    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn active-tab">📊 대시보드 & 랭킹</button>
+                    <button onclick="switchTab('dictionary')" id="tab-dictionary" class="tab-btn">📖 캐릭터 정보 & 플레이 메모</button>
+                </div>
+
+                <div id="content-dashboard" class="space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="card card-top-gold p-5 shadow-xl">
+                            <div class="flex justify-between items-center mb-4 border-b border-[var(--line)] pb-3">
+                                <h2 class="f-display text-lg font-semibold text-[var(--gold)]">🔥 실전 타자 랭킹 TOP 5</h2>
+                                <select id="hitterSortSelect" onchange="renderRankings()" class="rounded px-2 py-1 text-xs">
+                                    <option value="totalBases">총 루타수 기준</option>
+                                    <option value="totalHits">총 안타수 기준</option>
+                                    <option value="totalHomeRuns">홈런수 기준</option>
+                                    <option value="matchCount">기록 횟수 기준</option>
+                                </select>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left stat-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="py-2">순위</th><th>이름</th><th>기록수</th><th>총 안타</th><th>홈런</th><th class="text-[var(--gold)]">점수/루타</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hitterRankBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="card card-top-teal p-5 shadow-xl">
+                            <div class="flex justify-between items-center mb-4 border-b border-[var(--line)] pb-3">
+                                <h2 class="f-display text-lg font-semibold text-[var(--teal)]">⚡ 9회 마무리 투수 랭킹 TOP 5</h2>
+                                <select id="pitcherSortSelect" onchange="renderRankings()" class="rounded px-2 py-1 text-xs">
+                                    <option value="totalSaves">세이브(SV) 기준</option>
+                                    <option value="totalOuts">누적 아웃카운트</option>
+                                    <option value="minRuns">최소 실점 기준</option>
+                                    <option value="matchCount">등판 횟수 기준</option>
+                                </select>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left stat-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="py-2">순위</th><th>이름</th><th>등판</th><th>아웃카운트</th><th>세이브/블론</th><th class="text-[var(--teal)]">총 실점</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pitcherRankBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card p-6 shadow-xl">
+                        <h2 class="f-display text-base font-semibold text-[var(--ink-dim)] mb-4">📈 전체 버전 플레이 누적 통계</h2>
+                        <div class="stitch mb-4"></div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                            <div class="card-alt p-4"><p class="text-xs text-[var(--ink-faint)] mb-1">총 기록된 매치</p><p id="stat-total-memos" class="f-mono text-2xl font-bold text-[var(--indigo)]">0건</p></div>
+                            <div class="card-alt p-4"><p class="text-xs text-[var(--ink-faint)] mb-1">누적 안타수</p><p id="stat-total-hits" class="f-mono text-2xl font-bold text-[var(--gold)]">0개</p></div>
+                            <div class="card-alt p-4"><p class="text-xs text-[var(--ink-faint)] mb-1">누적 홈런수</p><p id="stat-total-hrs" class="f-mono text-2xl font-bold text-[var(--crimson)]">0개</p></div>
+                            <div class="card-alt p-4"><p class="text-xs text-[var(--ink-faint)] mb-1">누적 세이브(SV)</p><p id="stat-total-sv" class="f-mono text-2xl font-bold text-[var(--teal)]">0개</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="content-dictionary" class="grid grid-cols-1 lg:grid-cols-12 gap-6 hidden">
+                    <div class="lg:col-span-4 card overflow-hidden flex flex-col h-[750px]">
+                        <div class="p-4 border-b border-[var(--line)] space-y-3">
+                            <input type="text" id="charSearchInput" oninput="renderCharacterList()" placeholder="캐릭터 이름 검색..." class="w-full rounded-lg px-3 py-2 text-sm">
+                            <div class="flex gap-2">
+                                <button onclick="filterRole('all')" id="filter-all" class="flex-1 text-xs py-1.5 rounded-lg font-bold btn-indigo">전체</button>
+                                <button onclick="filterRole('필더')" id="filter-hitter" class="flex-1 text-xs py-1.5 rounded-lg font-bold btn-ghost">타자</button>
+                                <button onclick="filterRole('투수')" id="filter-pitcher" class="flex-1 text-xs py-1.5 rounded-lg font-bold btn-ghost">투수</button>
+                            </div>
+                        </div>
+                        <div id="characterListBody" class="flex-1 overflow-y-auto divide-y divide-[var(--line-soft)]"></div>
+                    </div>
+
+                    <div id="charDetailContainer" class="lg:col-span-8 space-y-6 hidden">
+                        <div class="card p-6 shadow-xl grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="flex flex-col justify-between space-y-4">
+                                <div>
+                                    <div class="flex items-center gap-2 mb-1">
+                                        <span id="detailGrade" class="badge badge-gold">등급</span>
+                                        <span id="detailAttr" class="badge badge-indigo">속성</span>
+                                    </div>
+                                    <h2 class="f-display text-3xl font-bold text-white" id="detailName">이름</h2>
+                                    <p class="text-xs text-[var(--ink-faint)] mt-1 f-mono"><span id="detailRole">역할</span> • <span id="detailType">타입</span> (UID: <span id="detailUid">0000</span>)</p>
+                                </div>
+                                <div class="card-alt p-4">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <label class="text-sm font-semibold text-[var(--ink-dim)]">📈 육성 레벨 조절</label>
+                                        <span class="f-mono text-lg font-bold text-[var(--gold)]">Lv. <span id="levelValue">1</span></span>
+                                    </div>
+                                    <input type="range" id="levelSlider" min="1" max="100" value="1" oninput="handleLevelChange(this.value)" class="w-full h-2 bg-[var(--line)] rounded-lg appearance-none cursor-pointer">
+                                    <div class="flex justify-between text-[10px] text-[var(--ink-faint)] mt-1 f-mono"><span>Lv.1</span><span>Lv.100</span></div>
+                                </div>
+                                <div id="statListText" class="grid grid-cols-2 gap-2 text-xs"></div>
+                            </div>
+                            <div class="w-full h-64 md:h-auto diamond-bg rounded-xl p-3 border border-[var(--line)] flex items-center justify-center relative">
+                                <canvas id="radarChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="card p-6 shadow-xl">
+                            <div class="flex justify-between items-center mb-4 border-b border-[var(--line)] pb-3">
+                                <h3 class="f-display text-base font-semibold text-[var(--ink)]">📝 실제 매치 기록 노트</h3>
+                                <button onclick="openMemoModal(null)" class="btn btn-indigo flex items-center gap-1">➕ 기록 추가</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left stat-table text-xs">
+                                    <thead>
+                                        <tr id="memoTableHeader"></tr>
+                                    </thead>
+                                    <tbody id="memoTableBody" class="divide-y divide-[var(--line-soft)]"></tbody>
+                                </table>
+                                <div id="noMemoNotice" class="text-center py-8 text-[var(--ink-faint)] hidden">아직 작성된 경기 메모가 없습니다.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="charSelectPrompt" class="lg:col-span-8 card border-dashed flex items-center justify-center text-[var(--ink-faint)] h-[400px] text-sm">
+                        왼쪽 리스트에서 캐릭터를 선택하면 능력치 스탯표와 메모 관리창이 나타납니다.
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="versionModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="card p-6 w-full max-w-md shadow-2xl m-4">
+            <h3 class="f-display text-xl font-semibold mb-4 text-[var(--indigo)]">🆕 신규 밸런스 데이터 패치</h3>
+            <div class="stitch mb-4"></div>
+            <div class="space-y-4">
+                <input type="text" id="newVersionName" placeholder="버전 이름 (예: v1.0)" class="w-full rounded-lg p-2 text-sm">
+                <div>
+                    <label class="block text-[11px] text-[var(--ink-faint)] mb-1">Main.csv</label>
+                    <input type="file" id="mainCsvFile" accept=".csv" class="w-full rounded-lg p-1.5 text-xs">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-[var(--ink-faint)] mb-1">Calculate.csv</label>
+                    <input type="file" id="calcCsvFile" accept=".csv" class="w-full rounded-lg p-1.5 text-xs">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-6">
+                <button onclick="closeVersionModal()" class="btn btn-ghost">취소</button>
+                <button onclick="processCsvUpload()" class="btn btn-indigo">업데이트</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="memoModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+        <div class="card p-6 w-full max-w-md shadow-2xl m-4">
+            <h3 class="f-display text-lg font-semibold mb-4 text-[var(--gold)]" id="memoModalTitle">📝 플레이 기록 추가</h3>
+            <div class="stitch mb-4"></div>
+            <input type="hidden" id="editingMemoId">
+            <form id="memoForm" onsubmit="saveMemoForm(event)" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-[var(--ink-faint)] mb-1">플레이 일시</label>
+                        <input type="datetime-local" step="1" id="memoDate" required class="w-full rounded-lg p-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[var(--ink-faint)] mb-1">기록 당시 레벨</label>
+                        <input type="number" id="memoLevel" min="1" max="100" required class="w-full rounded-lg p-2 text-sm f-mono" placeholder="1~100">
+                    </div>
+                </div>
+
+                <div id="hitterFields" class="grid grid-cols-2 gap-3 hidden">
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">1루타</label><input type="number" id="fieldH1" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">2루타</label><input type="number" id="fieldH2" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">3루타</label><input type="number" id="fieldH3" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">홈런</label><input type="number" id="fieldHR" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                </div>
+
+                <div id="pitcherFields" class="grid grid-cols-2 gap-3 hidden">
+                    <div>
+                        <label class="block text-xs text-[var(--ink-faint)] mb-1">잡은 아웃카운트</label>
+                        <input type="number" id="fieldOuts" min="0" max="9" value="3" class="w-full rounded-lg p-2 text-sm" placeholder="예: 3">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-[var(--ink-faint)] mb-1">결과 (SV/BS/W/L)</label>
+                        <select id="fieldResult" class="w-full rounded-lg p-2 text-sm">
+                            <option value="SV">세이브 (SV)</option>
+                            <option value="BS">블론세이브 (BS)</option>
+                            <option value="W">승리 (W)</option>
+                            <option value="L">패배 (L)</option>
+                            <option value="-">- (기록없음)</option>
+                        </select>
+                    </div>
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">피안타 (H)</label><input type="number" id="fieldH" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                    <div><label class="block text-xs text-[var(--ink-faint)] mb-1">실점 (R)</label><input type="number" id="fieldR" min="0" value="0" class="w-full rounded-lg p-2 text-sm"></div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-[var(--ink-faint)] mb-1">메모</label>
+                    <textarea id="memoText" rows="3" placeholder="피드백을 적어보세요." class="w-full rounded-lg p-2 text-sm"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeMemoModal()" class="btn btn-ghost">취소</button>
+                    <button type="submit" class="btn btn-indigo">저장하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ★★★ 암호화(Base64)된 비밀번호 해시값 ('162026'으로 설정됨) ★★★
+        const SECRET_HASH = "MTYyMDI2";
+
+        let appState = { versions: {}, currentVersion: "", selectedCharacterUid: null, currentRoleFilter: "all", currentTab: "dashboard" };
+        let myChartInstance = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const isAuth = sessionStorage.getItem('baseball_auth_token');
+            if (isAuth === 'granted') {
+                showMainApp();
+            } else {
+                document.getElementById('loginScreen').classList.remove('hidden');
+            }
+        });
+
+        function checkPassword(e) {
+            e.preventDefault();
+            const inputVal = document.getElementById('secretInput').value;
+            const inputHash = btoa(inputVal);
+
+            if (inputHash === SECRET_HASH) {
+                sessionStorage.setItem('baseball_auth_token', 'granted');
+                document.getElementById('loginScreen').classList.add('hidden');
+                showMainApp();
+            } else {
+                document.getElementById('loginError').classList.remove('hidden');
+                document.getElementById('secretInput').value = '';
+            }
+        }
+
+        function showMainApp() {
+            document.getElementById('appContainer').classList.remove('hidden');
+            const savedData = localStorage.getItem('baseball_tracker_state');
+            if (savedData) {
+                try {
+                    appState = JSON.parse(savedData);
+                    appState.selectedCharacterUid = null;
+                    appState.currentRoleFilter = "all";
+                    appState.currentTab = "dashboard";
+                    updateVersionDropdown();
+                    if (appState.currentVersion) initView(); else showNoDataView();
+                } catch(e) { showNoDataView(); }
+            } else { showNoDataView(); }
+        }
+
+        function saveToLocalStorage() { localStorage.setItem('baseball_tracker_state', JSON.stringify(appState)); }
+        function showNoDataView() { document.getElementById('noDataView').classList.remove('hidden'); document.getElementById('mainDashboardView').classList.add('hidden'); }
+        function initView() { document.getElementById('noDataView').classList.add('hidden'); document.getElementById('mainDashboardView').classList.remove('hidden'); switchTab(appState.currentTab); renderRankings(); renderCharacterList(); }
+        function openVersionModal() { document.getElementById('versionModal').classList.remove('hidden'); }
+        function closeVersionModal() { document.getElementById('versionModal').classList.add('hidden'); }
+
+        async function processCsvUpload() {
+            const nameInput = document.getElementById('newVersionName').value.trim();
+            const mainFile = document.getElementById('mainCsvFile').files[0];
+            const calcFile = document.getElementById('calcCsvFile').files[0];
+            if (!nameInput || !mainFile || !calcFile) return alert("입력을 확인해주세요.");
+
+            const parseCsv = (file) => new Promise(res => Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => res(r.data) }));
+            const mainDataRaw = await parseCsv(mainFile);
+            const calcDataRaw = await parseCsv(calcFile);
+
+            const charactersList = [];
+            mainDataRaw.forEach(row => {
+                if (row.UID && row.UID.trim() !== "" && !isNaN(row.UID)) {
+                    charactersList.push({
+                        uid: row.UID.trim(), name: row['이름']?.trim() || '이름없음', grade: row['등급']?.trim() || '일반', attr: row['속성']?.trim() || '무',
+                        role: row['주요 역할']?.trim() || '필더', subRole: row['세부 역할']?.trim() || '', type: row['타입']?.trim() || ''
+                    });
+                }
+            });
+
+            const statsMap = {};
+            calcDataRaw.forEach(row => {
+                if (row.UID && row.UID.trim() !== "") {
+                    const uid = row.UID.trim();
+                    statsMap[uid] = {};
+                    for (let key in row) if (key !== 'UID') statsMap[uid][key] = parseFloat(row[key]) || 0;
+                }
+            });
+
+            appState.versions[nameInput] = { characters: charactersList, stats: statsMap, memos: {} };
+            appState.currentVersion = nameInput;
+            saveToLocalStorage(); updateVersionDropdown(); closeVersionModal(); initView();
+        }
+
+        function updateVersionDropdown() {
+            const select = document.getElementById('versionSelect');
+            select.innerHTML = '';
+            const versions = Object.keys(appState.versions);
+            if (versions.length === 0) return select.innerHTML = '<option value="">-- 버전 없음 --</option>';
+            versions.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v; opt.innerText = v;
+                if (v === appState.currentVersion) opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function changeVersion(verName) { if (!verName) return; appState.currentVersion = verName; appState.selectedCharacterUid = null; saveToLocalStorage(); initView(); }
+
+        function switchTab(tabId) {
+            appState.currentTab = tabId;
+            document.getElementById('content-dashboard').classList.add('hidden'); document.getElementById('content-dictionary').classList.add('hidden');
+            document.getElementById('tab-dashboard').classList.remove('active-tab'); document.getElementById('tab-dictionary').classList.remove('active-tab');
+            document.getElementById(`content-${tabId}`).classList.remove('hidden'); document.getElementById(`tab-${tabId}`).classList.add('active-tab');
+            if(tabId === 'dashboard') renderRankings();
+        }
+
+        function filterRole(role) {
+            appState.currentRoleFilter = role;
+            ['all', 'hitter', 'pitcher'].forEach(r => {
+                const btn = document.getElementById(`filter-${r}`);
+                const isActive = (r === role || (role === '필더' && r === 'hitter') || (role === '투수' && r === 'pitcher'));
+                btn.className = isActive ? "flex-1 text-xs py-1.5 rounded-lg font-bold btn-indigo" : "flex-1 text-xs py-1.5 rounded-lg font-bold btn-ghost";
+            });
+            renderCharacterList();
+        }
+
+        function renderCharacterList() {
+            const versionData = appState.versions[appState.currentVersion];
+            if (!versionData) return;
+            const searchKeyword = document.getElementById('charSearchInput').value.toLowerCase();
+            const container = document.getElementById('characterListBody');
+            container.innerHTML = '';
+            let filtered = versionData.characters;
+            if (appState.currentRoleFilter === '필더') filtered = filtered.filter(c => c.role === '필더');
+            else if (appState.currentRoleFilter === '투수') filtered = filtered.filter(c => c.role === '투수');
+            if (searchKeyword) filtered = filtered.filter(c => c.name.toLowerCase().includes(searchKeyword));
+
+            filtered.forEach(c => {
+                const isSelected = appState.selectedCharacterUid === c.uid;
+                const div = document.createElement('div');
+                div.className = `char-row p-3 cursor-pointer flex justify-between items-center ${isSelected ? 'selected' : ''}`;
+                div.onclick = () => selectCharacter(c.uid);
+                const badgeClass = c.role === '투수' ? 'badge badge-teal' : 'badge badge-gold';
+                div.innerHTML = `<div><div class="font-semibold text-sm text-[var(--ink)]">${c.name}</div><div class="text-[11px] text-[var(--ink-faint)] mt-0.5 f-mono">${c.grade} • ${c.type}</div></div><span class="${badgeClass}">${c.role}</span>`;
+                container.appendChild(div);
+            });
+        }
+
+        function selectCharacter(uid) {
+            appState.selectedCharacterUid = uid;
+            renderCharacterList();
+            document.getElementById('charSelectPrompt').classList.add('hidden');
+            document.getElementById('charDetailContainer').classList.remove('hidden');
+            const char = appState.versions[appState.currentVersion].characters.find(c => c.uid === uid);
+            document.getElementById('detailName').innerText = char.name; document.getElementById('detailUid').innerText = char.uid;
+            document.getElementById('detailGrade').innerText = char.grade; document.getElementById('detailAttr').innerText = char.attr;
+            document.getElementById('detailRole').innerText = char.role; document.getElementById('detailType').innerText = char.type;
+            document.getElementById('levelSlider').value = 1; document.getElementById('levelValue').innerText = 1;
+            buildStatsAndChart(char, 1); renderMemoList();
+        }
+
+        function handleLevelChange(lv) {
+            document.getElementById('levelValue').innerText = lv;
+            const char = appState.versions[appState.currentVersion].characters.find(c => c.uid === appState.selectedCharacterUid);
+            if (char) buildStatsAndChart(char, parseInt(lv));
+        }
+
+        function buildStatsAndChart(char, level) {
+            const uStats = appState.versions[appState.currentVersion].stats[char.uid] || {};
+            let labels = [], currentValues = [];
+            const calcVal = (minK, maxK) => Math.round((uStats[minK] || 0) + ((uStats[maxK] || 0) - (uStats[minK] || 0)) * (level - 1) / 99);
+            const statListDiv = document.getElementById('statListText'); statListDiv.innerHTML = '';
+
+            if (char.role === '필더') {
+                labels = ['컨택', '파워', '밸런스', '주루', '수비', '송구', '민첩', '안정성'];
+                currentValues = [calcVal('contact-min', 'contact-max'), calcVal('power-min', 'power-max'), calcVal('balance-min', 'balance-max'), calcVal('speed-min', 'speed-max'), calcVal('fielding-min', 'fielding-max'), calcVal('throwing-min', 'throwing-max'), calcVal('quickness-min', 'quickness-max'), calcVal('stability-min', 'stability-max')];
+            } else {
+                labels = ['제구', '직구', '슬라이더', '커브', '체인지업', '싱커'];
+                currentValues = [calcVal('control-min', 'control-max'), calcVal('fastball-min', 'fastball-max'), calcVal('slider-min', 'slider-max'), calcVal('curve-min', 'curve-max'), calcVal('changeup-min', 'changeup-max'), calcVal('sinker-min', 'sinker-max')];
+            }
+
+            labels.forEach((lbl, idx) => {
+                const item = document.createElement('div'); item.className = "flex justify-between border-b border-[var(--line-soft)] pb-1";
+                item.innerHTML = `<span class="text-[var(--ink-faint)]">${lbl}</span><span class="f-mono font-semibold text-[var(--ink)]">${currentValues[idx]}</span>`;
+                statListDiv.appendChild(item);
+            });
+
+            const ovrItem = document.createElement('div'); ovrItem.className = "flex justify-between border-b border-[var(--line-soft)] pb-1 col-span-2 font-bold text-[var(--indigo)]";
+            ovrItem.innerHTML = `<span>TOTAL OVERALL</span><span class="f-mono">${calcVal('overall-min', 'overall-max')}</span>`; statListDiv.appendChild(ovrItem);
+
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            if (myChartInstance) myChartInstance.destroy();
+            myChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: { labels: labels, datasets: [{ data: currentValues, backgroundColor: char.role === '투수' ? 'rgba(51, 214, 192, 0.2)' : 'rgba(243, 179, 58, 0.2)', borderColor: char.role === '투수' ? 'rgba(51, 214, 192, 1)' : 'rgba(243, 179, 58, 1)', borderWidth: 2, pointBackgroundColor: char.role === '투수' ? '#33D6C0' : '#F3B33A' }] },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    scales: { 
+                        r: { 
+                            angleLines: { color: 'rgba(255, 255, 255, 0.08)' }, 
+                            grid: { color: 'rgba(255, 255, 255, 0.08)' }, 
+                            pointLabels: { color: '#8B96AC', font: { size: 11, weight: 'bold' } }, 
+                            ticks: { display: false, stepSize: 200 }, 
+                            min: 0, 
+                            max: 1000 
+                        } 
+                    }, 
+                    plugins: { legend: { display: false } } 
+                }
+            });
+        }
+
+        function renderMemoList() {
+            const versionData = appState.versions[appState.currentVersion];
+            const uid = appState.selectedCharacterUid;
+            const char = versionData.characters.find(c => c.uid === uid);
+            if(!versionData.memos[uid]) versionData.memos[uid] = [];
+            const list = versionData.memos[uid];
+            const header = document.getElementById('memoTableHeader'); const body = document.getElementById('memoTableBody'); const notice = document.getElementById('noMemoNotice');
+            body.innerHTML = '';
+            list.length === 0 ? notice.classList.remove('hidden') : notice.classList.add('hidden');
+
+            if (char.role === '필더') {
+                header.innerHTML = `<th class="p-2">날짜 및 시간</th><th>레벨</th><th>1루타</th><th>2루타</th><th>3루타</th><th>홈런</th><th>메모</th><th class="text-right p-2">관리</th>`;
+                list.forEach(m => {
+                    const displayDate = m.date ? m.date.replace('T', ' ') : '-';
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td class="p-2 font-medium text-[var(--ink)]">${displayDate}</td><td class="f-mono text-[var(--ink-dim)]">Lv.${m.level || 1}</td><td>${m.h1}</td><td>${m.h2}</td><td>${m.h3}</td><td class="text-[var(--gold)] font-bold">${m.hr}</td><td class="max-w-[180px] truncate text-[var(--ink-faint)] f-mono" title="${m.text}">${m.text || '-'}</td><td class="text-right p-2 space-x-2 f-mono"><button onclick="openMemoModal('${m.id}')" class="text-[var(--indigo)] hover:underline">수정</button><button onclick="deleteMemo('${m.id}')" class="text-[var(--crimson)] hover:underline">삭제</button></td>`;
+                    body.appendChild(tr);
+                });
+            } else {
+                header.innerHTML = `<th class="p-2">날짜 및 시간</th><th>레벨</th><th>아웃(O)</th><th>피안타(H)</th><th>실점(R)</th><th>결과</th><th>메모</th><th class="text-right p-2">관리</th>`;
+                list.forEach(m => {
+                    const resBadge = m.result === 'SV' ? 'badge badge-teal' : (m.result === 'BS' ? 'badge badge-crimson' : 'badge');
+                    const displayDate = m.date ? m.date.replace('T', ' ') : '-';
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td class="p-2 font-medium text-[var(--ink)]">${displayDate}</td><td class="f-mono text-[var(--ink-dim)]">Lv.${m.level || 1}</td><td>${m.outs}</td><td>${m.h}</td><td class="text-[var(--crimson)]">${m.r}</td><td><span class="${resBadge}">${m.result}</span></td><td class="max-w-[180px] truncate text-[var(--ink-faint)] f-mono" title="${m.text}">${m.text || '-'}</td><td class="text-right p-2 space-x-2 f-mono"><button onclick="openMemoModal('${m.id}')" class="text-[var(--indigo)] hover:underline">수정</button><button onclick="deleteMemo('${m.id}')" class="text-[var(--crimson)] hover:underline">삭제</button></td>`;
+                    body.appendChild(tr);
+                });
+            }
+        }
+
+        function openMemoModal(memoId = null) {
+            const char = appState.versions[appState.currentVersion].characters.find(c => c.uid === appState.selectedCharacterUid);
+            document.getElementById('memoModal').classList.remove('hidden'); document.getElementById('memoForm').reset(); 
+            
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('memoDate').value = now.toISOString().slice(0, 19);
+            
+            const currentSliderLevel = document.getElementById('levelSlider').value || 1;
+
+            if (char.role === '필더') {
+                document.getElementById('hitterFields').classList.remove('hidden'); document.getElementById('pitcherFields').classList.add('hidden');
+            } else {
+                document.getElementById('hitterFields').classList.add('hidden'); document.getElementById('pitcherFields').classList.remove('hidden');
+            }
+
+            if (memoId) {
+                document.getElementById('memoModalTitle').innerText = "✏️ 플레이 기록 수정"; document.getElementById('editingMemoId').value = memoId;
+                const target = appState.versions[appState.currentVersion].memos[char.uid].find(m => m.id === memoId);
+                if (target) {
+                    document.getElementById('memoDate').value = target.date;
+                    document.getElementById('memoLevel').value = target.level || currentSliderLevel;
+                    document.getElementById('memoText').value = target.text || '';
+                    if (char.role === '필더') { document.getElementById('fieldH1').value = target.h1; document.getElementById('fieldH2').value = target.h2; document.getElementById('fieldH3').value = target.h3; document.getElementById('fieldHR').value = target.hr; } 
+                    else { document.getElementById('fieldOuts').value = target.outs; document.getElementById('fieldH').value = target.h; document.getElementById('fieldR').value = target.r; document.getElementById('fieldResult').value = target.result; }
+                }
+            } else {
+                document.getElementById('memoModalTitle').innerText = "➕ 플레이 기록 추가"; 
+                document.getElementById('editingMemoId').value = "";
+                document.getElementById('memoLevel').value = currentSliderLevel;
+            }
+        }
+
+        function closeMemoModal() { document.getElementById('memoModal').classList.add('hidden'); }
+
+        function saveMemoForm(e) {
+            e.preventDefault();
+            const versionData = appState.versions[appState.currentVersion];
+            const uid = appState.selectedCharacterUid;
+            const char = versionData.characters.find(c => c.uid === uid);
+            const mid = document.getElementById('editingMemoId').value;
+            const baseRecord = { 
+                date: document.getElementById('memoDate').value,
+                level: parseInt(document.getElementById('memoLevel').value) || 1,
+                text: document.getElementById('memoText').value.trim() 
+            };
+
+            if (char.role === '필더') {
+                baseRecord.h1 = parseInt(document.getElementById('fieldH1').value) || 0; baseRecord.h2 = parseInt(document.getElementById('fieldH2').value) || 0;
+                baseRecord.h3 = parseInt(document.getElementById('fieldH3').value) || 0; baseRecord.hr = parseInt(document.getElementById('fieldHR').value) || 0;
+            } else {
+                baseRecord.outs = parseInt(document.getElementById('fieldOuts').value) || 0; baseRecord.h = parseInt(document.getElementById('fieldH').value) || 0;
+                baseRecord.r = parseInt(document.getElementById('fieldR').value) || 0; baseRecord.result = document.getElementById('fieldResult').value;
+            }
+
+            if (mid) {
+                const idx = versionData.memos[uid].findIndex(m => m.id === mid);
+                if (idx !== -1) { baseRecord.id = mid; versionData.memos[uid][idx] = baseRecord; }
+            } else { baseRecord.id = 'memo_' + Date.now(); versionData.memos[uid].push(baseRecord); }
+
+            saveToLocalStorage(); closeMemoModal(); renderMemoList();
+        }
+
+        function deleteMemo(memoId) {
+            if(!confirm("이 기록을 정말 삭제하시겠습니까?")) return;
+            appState.versions[appState.currentVersion].memos[appState.selectedCharacterUid] = appState.versions[appState.currentVersion].memos[appState.selectedCharacterUid].filter(m => m.id !== memoId);
+            saveToLocalStorage(); renderMemoList();
+        }
+
+        function rankChip(idx){
+            const cls = idx === 0 ? 'rank-1' : idx === 1 ? 'rank-2' : idx === 2 ? 'rank-3' : 'rank-n';
+            return `<span class="rank-chip ${cls}">${idx+1}</span>`;
+        }
+
+        function renderRankings() {
+            const versionData = appState.versions[appState.currentVersion];
+            if (!versionData) return;
+            const hSort = document.getElementById('hitterSortSelect').value; const pSort = document.getElementById('pitcherSortSelect').value;
+            let totalMemos = 0, cumulativeHits = 0, cumulativeHrs = 0, cumulativeSv = 0;
+            const hitterStatsList = [], pitcherStatsList = [];
+
+            versionData.characters.forEach(c => {
+                const memos = versionData.memos[c.uid] || [];
+                totalMemos += memos.length;
+                if (c.role === '필더') {
+                    let h1 = 0, h2 = 0, h3 = 0, hr = 0;
+                    memos.forEach(m => { h1 += (m.h1 || 0); h2 += (m.h2 || 0); h3 += (m.h3 || 0); hr += (m.hr || 0); });
+                    const totalHits = h1 + h2 + h3 + hr; const totalBases = (h1 * 1) + (h2 * 2) + (h3 * 3) + (hr * 4);
+                    cumulativeHits += totalHits; cumulativeHrs += hr;
+                    hitterStatsList.push({ name: c.name, matches: memos.length, totalHits, totalBases, hr });
+                } else {
+                    let outs = 0, h = 0, r = 0, sv = 0, bs = 0;
+                    memos.forEach(m => { outs += (m.outs || 0); h += (m.h || 0); r += (m.r || 0); if(m.result === 'SV') sv++; if(m.result === 'BS') bs++; });
+                    cumulativeSv += sv;
+                    pitcherStatsList.push({ name: c.name, matches: memos.length, outs, sv, bs, r });
+                }
+            });
+
+            hitterStatsList.sort((a, b) => {
+                if (hSort === 'totalBases') return b.totalBases - a.totalBases; if (hSort === 'totalHits') return b.totalHits - a.totalHits;
+                if (hSort === 'totalHomeRuns') return b.hr - a.hr; return b.matches - a.matches;
+            });
+
+            pitcherStatsList.sort((a, b) => {
+                if (pSort === 'totalSaves') return b.sv - a.sv; if (pSort === 'totalOuts') return b.outs - a.outs;
+                if (pSort === 'minRuns') { if (a.matches === 0) return 1; if (b.matches === 0) return -1; return a.r - b.r; }
+                return b.matches - a.matches;
+            });
+
+            const hBody = document.getElementById('hitterRankBody'); hBody.innerHTML = '';
+            hitterStatsList.slice(0, 5).forEach((p, idx) => {
+                hBody.innerHTML += `<tr><td class="py-2.5">${rankChip(idx)}</td><td class="font-semibold text-white">${p.name}</td><td>${p.matches}회</td><td>${p.totalHits}개</td><td>${p.hr}개</td><td class="text-[var(--gold)] font-bold">${p.totalBases}루타</td></tr>`;
+            });
+
+            const pBody = document.getElementById('pitcherRankBody'); pBody.innerHTML = '';
+            pitcherStatsList.slice(0, 5).forEach((p, idx) => {
+                pBody.innerHTML += `<tr><td class="py-2.5">${rankChip(idx)}</td><td class="font-semibold text-white">${p.name}</td><td>${p.matches}회</td><td>${p.outs}개</td><td><span class="text-[var(--teal)]">${p.sv}</span> / <span class="text-[var(--crimson)]">${p.bs}</span></td><td class="text-[var(--crimson)] font-bold">${p.r}점</td></tr>`;
+            });
+
+            document.getElementById('stat-total-memos').innerText = totalMemos + "건";
+            document.getElementById('stat-total-hits').innerText = cumulativeHits + "개";
+            document.getElementById('stat-total-hrs').innerText = cumulativeHrs + "개";
+            document.getElementById('stat-total-sv').innerText = cumulativeSv + "개";
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appState));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr); downloadAnchor.setAttribute("download", `baseball_tracker_backup_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove();
+        }
+
+        function importData(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    if (parsed.versions) { appState = parsed; saveToLocalStorage(); updateVersionDropdown(); initView(); alert("백업 데이터 복구 완료!"); } 
+                    else alert("올바른 백업 형식이 아닙니다.");
+                } catch (err) { alert("오류가 발생했습니다."); }
+            };
+            reader.readAsText(file);
+        }
+    </script>
+</body>
+</html>
